@@ -61,6 +61,17 @@ private:
 
   static const detail::DualMemberFunctionFactory<MemberFunctionType> &GetMemberFunctionFactory();
 
+  {% if transform_vector_direction %}
+  /** rief Reorient geometric vector directions after resampling.
+   *
+   * Applies the Jacobian of the affine transform and the direction
+   * matrix change to reorient vector components from input space
+   * to output space.  This is Step 2 of vector image resampling,
+   * separated from the scalar-component interpolation of Step 1.
+   */
+  Image ReorientVectorImageHelper(Image & resultImage, const Image & inputImage);
+  {% endif %}
+
 {% include "PrivateMemberDeclarations.h.jinja" %}
 };
 

@@ -9,12 +9,15 @@ custom_type2: 'PixelIDValueEnum type2 = (m_OutputPixelType != sitkUnknown) ? m_O
 output_image_type: InputImageType2
 vector_pixel_types_by_component: VectorPixelIDTypeList
 vector_pixel_types_by_component2: VectorPixelIDTypeList
+transform_vector_direction: true
 filter_type: itk::ResampleImageFilter<InputImageType, OutputImageType, double>
 no_procedure: true
 include_files:
 - sitkCreateInterpolator.hxx
 - sitkTransform.h
 - itkNearestNeighborExtrapolateImageFunction.h
+- itkVectorImage.h
+- itkMatrix.h
 members:
 - name: Size
   type: uint32_t
@@ -118,6 +121,18 @@ members:
   custom_itk_cast: |-
     if (m_UseNearestNeighborExtrapolator) {filter->SetExtrapolator(itk::NearestNeighborExtrapolateImageFunction<InputImageType, double>::New());}
   briefdescriptionSet: Enables the nearest neighbor extrapolator as opposed to the constant pixel value.
+- name: TransformVectorDirection
+  type: bool
+  default: 'false'
+  custom_itk_cast: ""
+  no_print: true
+  briefdescriptionSet: Enable/disable reorientation of vector directions after resampling.
+  detaileddescriptionSet: >-
+    When enabled and the input is a vector image resampled through an affine
+    transform, the vector components are reoriented by the Jacobian of the
+    transform so they are expressed in the output coordinate system.  This
+    is required for displacement fields and other geometric vector images.
+    For color images this should remain false (the default).
 custom_methods:
 - name: SetReferenceImage
   doc: This methods sets the output size, origin, spacing and direction to that of the provided image

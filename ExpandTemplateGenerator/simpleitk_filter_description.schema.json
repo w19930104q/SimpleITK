@@ -520,6 +520,10 @@
       "type": "string",
       "description": "Vector pixel types for second input (optional)"
     },
+    "transform_vector_direction": {
+      "type": "boolean",
+      "description": "When true, enables code generation for vector direction reorientation after resampling (Step 2). The filter must have a Transform member. Defaults to false (optional)."
+    },
     "inputs": {
       "type": "array",
       "description": "List of input image descriptors (optional, for filters with non-standard or multiple named inputs)",

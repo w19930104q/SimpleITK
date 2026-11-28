@@ -107,7 +107,7 @@ namespace itk::simple {
         {{ custom_type2 }}
     {% endif %}
 
-    return GetMemberFunctionFactory().GetMemberFunction(type1, type2, dimension, this)(
+    Image resultImage = GetMemberFunctionFactory().GetMemberFunction(type1, type2, dimension, this)(
         {%- for inum in range(1, number_of_inputs+1) -%}
             {%- if inum > 1 %}, {% endif -%}image{{ inum }}
         {%- endfor -%}
@@ -119,6 +119,19 @@ namespace itk::simple {
             {%- endfor -%}
         {%- endif -%}
     );
+
+{% if transform_vector_direction %}
+    // Step 2 (when enabled): Reorient geometric vector directions
+    // after resampling so they are expressed in the output
+    // coordinate system.  This is applied here so that both the
+    // object-oriented and procedural APIs benefit.
+    if (this->m_TransformVectorDirection && resultImage.GetPixelID() == sitkVectorFloat64)
+    {
+      resultImage = this->ReorientVectorImageHelper(resultImage, {{ ns.inputName1 }});
+    }
+{% endif %}
+
+    return resultImage;
 }
 
 {% if in_place %}
@@ -129,6 +142,120 @@ namespace itk::simple {
 
 sitkClangDiagnosticPush();
 sitkClangWarningIgnore("-Wunused-local-typedef");
+
+{% if transform_vector_direction %}
+//-----------------------------------------------------------------------------
+// ReorientVectorImageHelper
+//
+// Applies the vector direction transformation to reorient geometric
+// vectors from input coordinate space to output coordinate space.
+// This implements Step 2 described in DualExecuteInternalVector.
+//
+Image
+{{ name }}::ReorientVectorImageHelper(Image & resultImage, const Image & inputImage)
+{
+  const unsigned int dim = resultImage.GetDimension();
+
+  if (dim == 3)
+  {
+    using VectorImageType = itk::VectorImage<double, 3>;
+    auto * out = dynamic_cast<VectorImageType *>(resultImage.GetITKBase());
+    auto * in  = dynamic_cast<const VectorImageType *>(inputImage.GetITKBase());
+    if (out && in)
+    {
+      const unsigned int numComps = out->GetNumberOfComponentsPerPixel();
+      if (numComps == dim && this->m_Transform.IsLinear())
+      {
+        using MatrixType = itk::Matrix<double, 3, 3>;
+        const auto & inDir = in->GetDirection();
+        const auto & outDir = out->GetDirection();
+
+        typename VectorImageType::PointType origin;
+        origin.Fill(0.0);
+
+        MatrixType jacobian;
+        for (unsigned int col = 0; col < 3; ++col)
+        {
+          std::vector<double> basis(3, 0.0);
+          basis[col] = 1.0;
+          std::vector<double> originVec(3, 0.0);
+          std::vector<double> res = this->m_Transform.TransformVector(basis, originVec);
+          for (unsigned int row = 0; row < 3; ++row)
+            jacobian(row, col) = res[row];
+        }
+        MatrixType M = outDir.GetInverse() * jacobian.GetInverse() * inDir;
+
+        itk::ImageRegionIterator<VectorImageType> it(out, out->GetLargestPossibleRegion());
+        while (!it.IsAtEnd())
+        {
+          auto vec = it.Get();
+          itk::VariableLengthVector<double> r(3);
+          for (unsigned int row = 0; row < 3; ++row)
+          {
+            double s = 0.0;
+            for (unsigned int col = 0; col < 3; ++col)
+              s += M(row, col) * static_cast<double>(vec[col]);
+            r[row] = s;
+          }
+          it.Set(r);
+          ++it;
+        }
+        resultImage = Image(out);
+      }
+    }
+  }
+  else if (dim == 2)
+  {
+    using VectorImageType = itk::VectorImage<double, 2>;
+    auto * out = dynamic_cast<VectorImageType *>(resultImage.GetITKBase());
+    auto * in  = dynamic_cast<const VectorImageType *>(inputImage.GetITKBase());
+    if (out && in)
+    {
+      const unsigned int numComps = out->GetNumberOfComponentsPerPixel();
+      if (numComps == dim && this->m_Transform.IsLinear())
+      {
+        using MatrixType = itk::Matrix<double, 2, 2>;
+        const auto & inDir = in->GetDirection();
+        const auto & outDir = out->GetDirection();
+
+        typename VectorImageType::PointType origin;
+        origin.Fill(0.0);
+
+        MatrixType jacobian;
+        for (unsigned int col = 0; col < 2; ++col)
+        {
+          std::vector<double> basis(2, 0.0);
+          basis[col] = 1.0;
+          std::vector<double> originVec(2, 0.0);
+          std::vector<double> res = this->m_Transform.TransformVector(basis, originVec);
+          for (unsigned int row = 0; row < 2; ++row)
+            jacobian(row, col) = res[row];
+        }
+        MatrixType M = outDir.GetInverse() * jacobian.GetInverse() * inDir;
+
+        itk::ImageRegionIterator<VectorImageType> it(out, out->GetLargestPossibleRegion());
+        while (!it.IsAtEnd())
+        {
+          auto vec = it.Get();
+          itk::VariableLengthVector<double> r(2);
+          for (unsigned int row = 0; row < 2; ++row)
+          {
+            double s = 0.0;
+            for (unsigned int col = 0; col < 2; ++col)
+              s += M(row, col) * static_cast<double>(vec[col]);
+            r[row] = s;
+          }
+          it.Set(r);
+          ++it;
+        }
+        resultImage = Image(out);
+      }
+    }
+  }
+  return resultImage;
+}
+//-----------------------------------------------------------------------------
+{% endif %}
 
 // ExecuteInternal
 template <class TImageType, class TImageType2>
@@ -165,6 +292,12 @@ template <class TImageType, class TImageType2>
 }
 
 {% if vector_pixel_types_by_component %}
+//
+// Step 1: Resample vector values — decompose the vector image into
+// scalar components, resample each independently, and recombine.
+// Step 2 (if enabled with transform_vector_direction): Transform
+// vector directions — reorient geometric vectors by the affine
+// Jacobian so they are expressed in the output coordinate system.
 //
 // Dispatched methods to call DualExecuteInternal on each component of the VectorImage
 //
@@ -210,29 +343,63 @@ template <class TImageType, class TImageType2> Image
   typename VectorInputImageType::ConstPointer image1 =
     this->CastImageToITK<VectorInputImageType>( {% if number_of_inputs > 0 %}inImage1{% elif inputs %}*in{{ inputs[0].name }}{% endif %} );
 
+  const unsigned int numComps = image1->GetNumberOfComponentsPerPixel();
+
+  // Preserve the input vector image's geometric metadata for each
+  // scalar component so that resampling uses consistent coordinates.
+  const auto & inputOrigin = image1->GetOrigin();
+  const auto & inputSpacing = image1->GetSpacing();
+  const auto & inputDirection = image1->GetDirection();
+
   using ComponentExtractorType = itk::VectorIndexSelectionCastImageFilter< VectorInputImageType, ComponentImageType >;
   typename ComponentExtractorType::Pointer extractor = ComponentExtractorType::New();
   extractor->SetInput( image1 );
 
+  // Accumulate resampled scalar components without modifying input on failure.
+  std::vector<typename OutputImageType::ConstPointer> resampledComponents;
+  resampledComponents.reserve(numComps);
+
+  try
+  {
+    for ( unsigned int i = 0; i < numComps; ++i )
+      {
+      extractor->SetIndex( i );
+      extractor->UpdateLargestPossibleRegion();
+
+      // Wrap the extracted scalar component, ensuring its geometric
+      // metadata matches the original vector image.
+      typename ComponentImageType::Pointer componentImage = extractor->GetOutput();
+      componentImage->DisconnectPipeline();
+      componentImage->SetOrigin(inputOrigin);
+      componentImage->SetSpacing(inputSpacing);
+      componentImage->SetDirection(inputDirection);
+
+      {% if number_of_inputs > 0 %}
+        Image tmp = this->DualExecuteInternal<InputImageType,InputImageType2>( Image( componentImage ){% for inum in range(2, number_of_inputs+1) %}, inImage{{ inum }}{% endfor %} );
+      {% elif inputs %}
+        const Image extractImage( componentImage );
+        Image tmp = this->DualExecuteInternal<InputImageType,InputImageType2>( &extractImage{% for i in range(1, inputs|length) %}, in{{ inputs[i].name }}{% endfor %} );
+      {% endif %}
+      resampledComponents.push_back( this->CastImageToITK<OutputImageType>( tmp ) );
+      }
+  }
+  catch (...)
+  {
+    // Disconnect the extractor so the input image is not
+    // modified by downstream pipeline teardown.
+    extractor->SetInput( nullptr );
+    throw;
+  }
+  extractor->SetInput( nullptr );
+
   using ToVectorFilterType = itk::ComposeImageFilter<OutputImageType>;
   typename ToVectorFilterType::Pointer toVector = ToVectorFilterType::New();
-
-  unsigned int numComps = image1->GetNumberOfComponentsPerPixel();
   for ( unsigned int i = 0; i < numComps; ++i )
     {
-    extractor->SetIndex( i );
-    extractor->UpdateLargestPossibleRegion();
-    {% if number_of_inputs > 0 %}
-      Image tmp = this->DualExecuteInternal<InputImageType,InputImageType2>( Image( extractor->GetOutput() ){% for inum in range(2, number_of_inputs+1) %}, inImage{{ inum }}{% endfor %} );
-    {% elif inputs %}
-      const Image extractImage( extractor->GetOutput() );
-      Image tmp = this->DualExecuteInternal<InputImageType,InputImageType2>( &extractImage{% for i in range(1, inputs|length) %}, in{{ inputs[i].name }}{% endfor %} );
-    {% endif %}
-    typename OutputImageType::ConstPointer tempITKImage = this->CastImageToITK<OutputImageType>( tmp );
-    toVector->SetInput( i, tempITKImage );
+    toVector->SetInput( i, resampledComponents[i] );
     }
-
   toVector->Update();
+
   return Image( toVector->GetOutput() );
 }
 sitkClangDiagnosticPop();

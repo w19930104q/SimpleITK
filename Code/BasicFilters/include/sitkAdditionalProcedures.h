@@ -50,7 +50,8 @@ Resample(const Image &    image1,
          InterpolatorEnum interpolator = itk::simple::sitkLinear,
          double           defaultPixelValue = 0.0,
          PixelIDValueEnum outputPixelType = sitkUnknown,
-         bool             useNearestNeighborExtrapolator = false);
+         bool             useNearestNeighborExtrapolator = false,
+         bool             transformVectorDirection = false);
 
 SITKBasicFilters_EXPORT Image
 Resample(const Image &    image1,
@@ -59,7 +60,8 @@ Resample(const Image &    image1,
          InterpolatorEnum interpolator = itk::simple::sitkLinear,
          double           defaultPixelValue = 0.0,
          PixelIDValueEnum outputPixelType = sitkUnknown,
-         bool             useNearestNeighborExtrapolator = false);
+         bool             useNearestNeighborExtrapolator = false,
+         bool             transformVectorDirection = false);
 
 SITKBasicFilters_EXPORT Image
 Resample(const Image &                 image1,
@@ -71,7 +73,8 @@ Resample(const Image &                 image1,
          const std::vector<double> &   outputDirection = std::vector<double>(),
          double                        defaultPixelValue = 0.0,
          PixelIDValueEnum              outputPixelType = sitkUnknown,
-         bool                          useNearestNeighborExtrapolator = false);
+         bool                          useNearestNeighborExtrapolator = false,
+         bool                          transformVectorDirection = false);
 /**@}*/
 
 

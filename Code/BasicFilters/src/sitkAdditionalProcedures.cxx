@@ -36,7 +36,8 @@ Resample(const Image &    image1,
          InterpolatorEnum interpolator,
          double           defaultPixelValue,
          PixelIDValueEnum outputPixelType,
-         bool             useNearestNeighborExtrapolator)
+         bool             useNearestNeighborExtrapolator,
+         bool             transformVectorDirection)
 {
   ResampleImageFilter filter;
   filter.SetReferenceImage(image1);
@@ -45,6 +46,10 @@ Resample(const Image &    image1,
   filter.SetDefaultPixelValue(defaultPixelValue);
   filter.SetOutputPixelType(outputPixelType);
   filter.SetUseNearestNeighborExtrapolator(useNearestNeighborExtrapolator);
+  filter.SetTransformVectorDirection(transformVectorDirection);
+  // Note: When transformVectorDirection is enabled and the input is a
+  // vector image, Step 2 (vector direction reorientation) is applied
+  // inside filter.Execute() after the component-wise resampling.
   return filter.Execute(image1);
 }
 
@@ -55,7 +60,8 @@ Resample(const Image &    image1,
          InterpolatorEnum interpolator,
          double           defaultPixelValue,
          PixelIDValueEnum outputPixelType,
-         bool             useNearestNeighborExtrapolator)
+         bool             useNearestNeighborExtrapolator,
+         bool             transformVectorDirection)
 {
   ResampleImageFilter filter;
   filter.SetReferenceImage(referenceImage);
@@ -64,6 +70,7 @@ Resample(const Image &    image1,
   filter.SetDefaultPixelValue(defaultPixelValue);
   filter.SetOutputPixelType(outputPixelType);
   filter.SetUseNearestNeighborExtrapolator(useNearestNeighborExtrapolator);
+  filter.SetTransformVectorDirection(transformVectorDirection);
   return filter.Execute(image1);
 }
 
@@ -78,7 +85,8 @@ Resample(const Image &                 image1,
          const std::vector<double> &   outputDirection,
          double                        defaultPixelValue,
          PixelIDValueEnum              outputPixelType,
-         bool                          useNearestNeighborExtrapolator)
+         bool                          useNearestNeighborExtrapolator,
+         bool                          transformVectorDirection)
 {
   ResampleImageFilter filter;
   filter.SetSize(size);
@@ -90,6 +98,7 @@ Resample(const Image &                 image1,
   filter.SetDefaultPixelValue(defaultPixelValue);
   filter.SetOutputPixelType(outputPixelType);
   filter.SetUseNearestNeighborExtrapolator(useNearestNeighborExtrapolator);
+  filter.SetTransformVectorDirection(transformVectorDirection);
   return filter.Execute(image1);
 }
 
